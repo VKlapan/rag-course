@@ -9,10 +9,15 @@ from langchain_community.document_loaders import DirectoryLoader
 from langchain_community.document_loaders import TextLoader
 from langchain_community.document_loaders import PyPDFLoader
 from langchain_text_splitters import RecursiveCharacterTextSplitter
+
+from langchain_core.prompts import ChatPromptTemplate
+from langchain_core.output_parsers import StrOutputParser
+from langchain_core.runnables import RunnablePassthrough
+
 load_dotenv()
 
 openai_key = os.getenv("OPENAI_API_KEY")
-model = ChatOpenAI(model="gpt-3.5-turbo", openai_api_key=openai_key)
+model = ChatOpenAI(model="gpt-4o-mini", openai_api_key=openai_key, max_tokens=16000)
 
 loader = DirectoryLoader('./data', glob='**/*.pdf', show_progress=True, silent_errors=True, loader_cls=PyPDFLoader)
 docs = loader.load()
@@ -53,8 +58,34 @@ else:
 
 print(f"Всього в БД: {vectordb._collection.count()}")
 
-# Now we can query the Chroma object for similar sentences
-# retriever = vectordb.as_retriever()
+# Map-Reduce: обробляємо кожен PDF окремо, потім об'єднуємо
+from collections import defaultdict
 
-# res_docs = retriever.invoke("how much did microsoft raise?", k=2)
-# print(res_docs)
+total_count = vectordb._collection.count()
+all_docs = vectordb.get(include=["documents", "metadatas"], limit=total_count)
+
+# Групуємо чанки по source файлу
+chunks_by_source = defaultdict(list)
+for text, meta in zip(all_docs["documents"], all_docs["metadatas"]):
+    source = meta.get("source", "unknown")
+    chunks_by_source[source].append(text)
+
+print(f"Унікальних CV файлів: {len(chunks_by_source)}")
+
+extract_prompt = ChatPromptTemplate.from_messages([
+    ("system", "Extract from this CV: candidate's profession/job title and total years of commercial experience. Return one line in format: 'Profession - X years'. CV text:\n{cv_text}"),
+    ("human", "Extract profession and years of experience."),
+])
+
+extract_chain = extract_prompt | model | StrOutputParser()
+
+# Map: обробляємо кожен файл окремо
+results = []
+for i, (source, chunks) in enumerate(chunks_by_source.items(), 1):
+    cv_text = "\n\n".join(chunks)
+    result = extract_chain.invoke({"cv_text": cv_text})
+    results.append(f"{i}. {result.strip()}")
+    print(f"  Оброблено {i}/{len(chunks_by_source)}: {source.split('/')[-1]}")
+
+print("==== Answer ====")
+print("\n".join(results))
