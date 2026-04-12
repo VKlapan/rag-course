@@ -6,13 +6,11 @@ from langchain_openai import OpenAIEmbeddings
 from langchain_chroma import Chroma
 from langchain_openai import ChatOpenAI
 from langchain_community.document_loaders import DirectoryLoader
-from langchain_community.document_loaders import TextLoader
 from langchain_community.document_loaders import PyPDFLoader
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.output_parsers import StrOutputParser
-from langchain_core.runnables import RunnablePassthrough
 
 load_dotenv()
 
@@ -58,34 +56,31 @@ else:
 
 print(f"Всього в БД: {vectordb._collection.count()}")
 
-# Map-Reduce: обробляємо кожен PDF окремо, потім об'єднуємо
-from collections import defaultdict
-
+# Отримуємо ВСІ документи з БД без similarity search
 total_count = vectordb._collection.count()
 all_docs = vectordb.get(include=["documents", "metadatas"], limit=total_count)
+all_texts = "\n\n---\n\n".join(all_docs["documents"])
+print(f"Всього чанків для аналізу: {len(all_docs['documents'])}")
 
-# Групуємо чанки по source файлу
-chunks_by_source = defaultdict(list)
-for text, meta in zip(all_docs["documents"], all_docs["metadatas"]):
-    source = meta.get("source", "unknown")
-    chunks_by_source[source].append(text)
+system_prompt = """You are an assistant for question-answering tasks.
+Use the following pieces of retrieved context to answer the question.
+If you don't know the answer, say that you don't know.
+List ALL candidates found in the context without omitting any.
 
-print(f"Унікальних CV файлів: {len(chunks_by_source)}")
+Context:
+{context}
+"""
 
-extract_prompt = ChatPromptTemplate.from_messages([
-    ("system", "Extract from this CV: candidate's profession/job title and total years of commercial experience. Return one line in format: 'Profession - X years'. CV text:\n{cv_text}"),
-    ("human", "Extract profession and years of experience."),
-])
+prompt = ChatPromptTemplate.from_messages(
+    [
+        ("system", system_prompt),
+        ("human", "{question}"),
+    ]
+)
 
-extract_chain = extract_prompt | model | StrOutputParser()
-
-# Map: обробляємо кожен файл окремо
-results = []
-for i, (source, chunks) in enumerate(chunks_by_source.items(), 1):
-    cv_text = "\n\n".join(chunks)
-    result = extract_chain.invoke({"cv_text": cv_text})
-    results.append(f"{i}. {result.strip()}")
-    print(f"  Оброблено {i}/{len(chunks_by_source)}: {source.split('/')[-1]}")
+prompt_with_context = prompt.invoke({"context": all_texts, "question": "Extract and display profession and years of commercial experience of every candidate from current CVs"})
+response = model.invoke(prompt_with_context)
+response = StrOutputParser().invoke(response)
 
 print("==== Answer ====")
-print("\n".join(results))
+print(response)

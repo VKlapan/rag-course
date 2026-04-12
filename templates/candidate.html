@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ candidate.name }} - Profile</title>
+    <style>
+        body { font-family: Arial, sans-serif; max-width: 900px; margin: 40px auto; padding: 0 20px; background: #f5f5f5; }
+        a.back { color: #4CAF50; text-decoration: none; font-size: 14px; }
+        a.back:hover { text-decoration: underline; }
+        h1 { color: #333; margin-top: 10px; }
+        .filename { color: #999; font-size: 13px; margin-bottom: 20px; }
+        .section { background: white; border-radius: 8px; padding: 24px; box-shadow: 0 2px 6px rgba(0,0,0,0.1); margin-bottom: 20px; }
+        .section h2 { margin-top: 0; color: #4CAF50; font-size: 18px; border-bottom: 1px solid #eee; padding-bottom: 8px; }
+        .summary { white-space: pre-wrap; line-height: 1.7; color: #333; }
+        .cv-text { white-space: pre-wrap; font-size: 13px; color: #555; line-height: 1.6; max-height: 400px; overflow-y: auto; }
+        .loading { color: #999; font-style: italic; }
+    </style>
+</head>
+<body>
+    <a class="back" href="/">← Back to all candidates</a>
+    <h1>{{ candidate.name }}</h1>
+    <div class="filename">File: {{ candidate.filename }}</div>
+
+    <div class="section">
+        <h2>AI Summary</h2>
+        <div class="summary">{{ candidate.summary }}</div>
+    </div>
+
+    <div class="section">
+        <h2>CV Text (excerpt)</h2>
+        <div class="cv-text">{{ candidate.cv_text }}</div>
+    </div>
+</body>
+</html>

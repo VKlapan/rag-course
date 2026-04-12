@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CV Candidates</title>
+    <style>
+        body { font-family: Arial, sans-serif; max-width: 900px; margin: 40px auto; padding: 0 20px; background: #f5f5f5; }
+        h1 { color: #333; border-bottom: 2px solid #4CAF50; padding-bottom: 10px; }
+        .candidates-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 16px; margin-top: 20px; }
+        .card { background: white; border-radius: 8px; padding: 20px; box-shadow: 0 2px 6px rgba(0,0,0,0.1); text-decoration: none; color: inherit; display: block; transition: transform 0.2s, box-shadow 0.2s; }
+        .card:hover { transform: translateY(-3px); box-shadow: 0 6px 16px rgba(0,0,0,0.15); }
+        .card-number { font-size: 12px; color: #999; margin-bottom: 6px; }
+        .card-name { font-size: 16px; font-weight: bold; color: #333; word-break: break-all; }
+        .card-arrow { margin-top: 12px; color: #4CAF50; font-size: 14px; }
+        .count { color: #666; margin-bottom: 20px; }
+    </style>
+</head>
+<body>
+    <h1>CV Candidates</h1>
+    <p class="count">Total candidates: <strong>{{ candidates|length }}</strong></p>
+    <div class="candidates-grid">
+        {% for candidate in candidates %}
+        <a class="card" href="/candidate/{{ candidate.id }}">
+            <div class="card-number">#{{ candidate.id + 1 }}</div>
+            <div class="card-name">{{ candidate.name }}</div>
+            <div class="card-arrow">View profile →</div>
+        </a>
+        {% endfor %}
+    </div>
+</body>
+</html>
