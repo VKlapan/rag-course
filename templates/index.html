@@ -14,10 +14,28 @@
         .card-name { font-size: 16px; font-weight: bold; color: #333; word-break: break-all; }
         .card-arrow { margin-top: 12px; color: #4CAF50; font-size: 14px; }
         .count { color: #666; margin-bottom: 20px; }
+        .agent-box { background: white; border-radius: 8px; padding: 20px; box-shadow: 0 2px 6px rgba(0,0,0,0.1); margin-bottom: 24px; }
+        .agent-box h2 { margin: 0 0 12px 0; color: #2f6f44; }
+        .agent-input { width: 100%; box-sizing: border-box; border: 1px solid #ddd; border-radius: 8px; padding: 12px; min-height: 90px; font-family: Arial, sans-serif; }
+        .agent-actions { display: flex; gap: 10px; margin-top: 12px; align-items: center; }
+        .agent-btn { border: none; background: #2f6f44; color: white; border-radius: 8px; padding: 10px 14px; cursor: pointer; font-weight: bold; }
+        .agent-btn:disabled { opacity: 0.7; cursor: not-allowed; }
+        .agent-result { margin-top: 12px; border: 1px solid #e5e5e5; border-radius: 8px; padding: 12px; white-space: pre-wrap; line-height: 1.6; background: #fafafa; }
+        .agent-hint { color: #777; font-size: 13px; }
     </style>
 </head>
 <body>
     <h1>CV Candidates</h1>
+    <div class="agent-box">
+        <h2>Ask ReAct Agent</h2>
+        <div class="agent-hint">Ask about candidates, comparisons, or general questions.</div>
+        <textarea id="agent-input" class="agent-input" placeholder="Example: Which candidate fits a Python backend role with NLP experience?"></textarea>
+        <div class="agent-actions">
+            <button id="agent-send" class="agent-btn">Send</button>
+            <span id="agent-status" class="agent-hint"></span>
+        </div>
+        <div id="agent-result" class="agent-result" style="display:none;"></div>
+    </div>
     <p class="count">Total candidates: <strong>{{ candidates|length }}</strong></p>
     <div class="candidates-grid">
         {% for candidate in candidates %}
@@ -28,5 +46,49 @@
         </a>
         {% endfor %}
     </div>
+
+    <script>
+        const input = document.getElementById('agent-input');
+        const sendBtn = document.getElementById('agent-send');
+        const status = document.getElementById('agent-status');
+        const resultBox = document.getElementById('agent-result');
+
+        async function sendQuery() {
+            const message = input.value.trim();
+            if (!message) {
+                status.textContent = 'Please enter a question.';
+                return;
+            }
+
+            sendBtn.disabled = true;
+            status.textContent = 'Thinking...';
+            resultBox.style.display = 'none';
+
+            try {
+                const response = await fetch('/agent/query', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ message }),
+                });
+
+                const payload = await response.json();
+                if (!response.ok) {
+                    throw new Error(payload.error || 'Unknown error');
+                }
+
+                resultBox.textContent = payload.answer || 'No answer returned.';
+                resultBox.style.display = 'block';
+                status.textContent = 'Done';
+            } catch (err) {
+                resultBox.textContent = `Error: ${err.message}`;
+                resultBox.style.display = 'block';
+                status.textContent = 'Failed';
+            } finally {
+                sendBtn.disabled = false;
+            }
+        }
+
+        sendBtn.addEventListener('click', sendQuery);
+    </script>
 </body>
 </html>
