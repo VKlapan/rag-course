@@ -1,69 +1,63 @@
-# CV RAG Application
+# Document RAG Application
 
-A web application that processes candidate CVs (PDF files) using **LlamaIndex** and **OpenAI**, and presents them as a browsable list with AI-generated profile summaries.
+This project is a Flask-based Retrieval-Augmented Generation application for PDF corpora. It ingests documents from the local `data/` directory, builds embeddings with OpenAI, stores retrievable vectors in pgvector when configured, and exposes both a browser UI and an agent-backed API for document-grounded Q&A.
 
-## Features
+## What It Does
 
-- Loads all PDF CVs from the `data/` directory
-- Indexes documents using LlamaIndex + OpenAI embeddings
-- Web interface listing all candidates
-- Per-candidate detail page with an AI-generated summary of skills and professional highlights
-- Summaries are cached in memory — generated once per candidate per session
-- ReAct agent powered by LlamaIndex with multiple tools
-- pgvector-based retrieval tool for candidate search and Q&A
-- Additional tools for corpus stats and general knowledge conversations
+- Loads PDF documents from `data/`
+- Builds a global LlamaIndex vector index at startup
+- Optionally persists retrievable embeddings in PostgreSQL + pgvector
+- Shows a document library UI with one detail page per file
+- Generates a study-oriented summary for each document on demand
+- Exposes a ReAct agent with retrieval, corpus-stats, and general-knowledge tools
+- Provides a health endpoint with OpenAI and pgvector readiness information
 
-## Tech Stack
+## Current Architecture At A Glance
 
-- **LlamaIndex** — document loading, indexing, and querying
-- **LlamaIndex ReAct Agent** — tool orchestration (reasoning + acting)
-- **PostgreSQL + pgvector** — vector retrieval backend for candidate facts
-- **OpenAI** — `gpt-4o-mini` for summaries, `text-embedding-3-small` for embeddings
-- **Flask** — lightweight web server
-- **Python 3.11+**
+- Runtime: Flask application in `app.py`
+- Primary corpus source: local PDF files in `data/`
+- LLM: `gpt-4o-mini`
+- Embeddings: `text-embedding-3-small`
+- Retrieval backend: pgvector when `PGVECTOR_*` variables are configured
+- UI templates: `templates/index.html` and `templates/document.html`
 
----
+## Prerequisites
 
-## Getting Started
+- Python 3.11+
+- An OpenAI API key
+- PostgreSQL with pgvector if you want retrieval through `document_retrieval_tool`
+- `uv` for environment and dependency management
 
-### 1. Clone the repository
+## Setup
 
-```bash
-git clone <repository-url>
-cd rag-course
-```
-
-### 2. Install dependencies
-
-The project uses [uv](https://github.com/astral-sh/uv) as the package manager.
+### 1. Install dependencies
 
 ```bash
 uv sync
 ```
 
-### 3. Configure environment variables
-
-Copy the example env file and add your OpenAI API key:
+### 2. Configure environment variables
 
 ```bash
 cp .env_example .env
 ```
 
-Open `.env` and set:
+Set at least:
 
-```
+```dotenv
 OPENAI_API_KEY=sk-...
 PGVECTOR_HOST=localhost
 PGVECTOR_PORT=5432
 PGVECTOR_DATABASE=resume_rag
 PGVECTOR_USER=postgres
 PGVECTOR_PASSWORD=postgres
-PGVECTOR_TABLE=candidate_embeddings
+PGVECTOR_TABLE=document_embeddings
+APP_LOG_LEVEL=INFO
 ```
 
-### 3.1 Setup PostgreSQL with pgvector
+### 3. Start PostgreSQL with pgvector
 
-Make sure PostgreSQL is running and pgvector extension is enabled:
+If you already have PostgreSQL available, create the database and enable the extension:
 
 ```sql
 CREATE DATABASE resume_rag;
@@ -71,61 +65,72 @@ CREATE DATABASE resume_rag;
 CREATE EXTENSION IF NOT EXISTS vector;
 ```
 
-Or run pgvector via Docker Compose:
+Or use the bundled container setup:
 
 ```bash
 docker compose up -d pgvector
 ```
 
-The compose setup is defined in `docker-compose.yml` and auto-runs `db/init/01-init-pgvector.sql`.
+The container initializes pgvector using `db/init/01-init-pgvector.sql`.
 
-### 4. Add CV files
+### 4. Add documents
 
-Place PDF files into the `data/` directory:
+Put your target PDF corpus into `data/`.
 
-```
+```text
 data/
-  candidate1.pdf
-  candidate2.pdf
-  ...
+  textbook.pdf
+  vendor-spec.pdf
+  lab-manual.pdf
 ```
 
-### 5. Run the application
+### 5. Run the app
 
 ```bash
 uv run python app.py
 ```
 
-The server starts at **http://localhost:5001**
+The server runs on `http://localhost:5001`.
 
-> **Note:** On first launch, LlamaIndex will generate embeddings for all PDFs — this takes a few seconds depending on the number of files.
+## UI Workflow
 
----
+1. Open `http://localhost:5001`
+2. Browse the indexed document list
+3. Open a document detail page at `/document/<id>`
+4. Ask the built-in ReAct agent questions from the home page
 
-## Usage
+Each document page shows:
 
-1. Open **http://localhost:5001** in your browser
-2. You will see a list of all candidates (one card per PDF file)
-3. Click any candidate to open their profile page
-4. The profile page shows an AI-generated summary including:
-   - Profession / job title
-   - Years of experience
-   - Top skills
-   - Key professional highlights
+- the source filename
+- an AI-generated summary
+- an excerpt of the raw extracted text
 
----
+## API Endpoints
 
-## ReAct Agent API
+### `GET /`
 
-The application exposes an endpoint for agent conversations:
+Returns the main document library UI.
 
-- `POST /agent/query`
+### `GET /document/<id>`
 
-Request body:
+Returns the detail page for a single indexed document.
+
+### `GET /health`
+
+Returns readiness information for:
+
+- OpenAI configuration
+- number of loaded documents
+- pgvector configuration and table name
+- loaded agent tools
+
+### `POST /agent/query`
+
+Request:
 
 ```json
 {
-  "message": "Which candidate is strongest in NLP and backend Python?"
+  "message": "What constraints does the document define for the storage layer?"
 }
 ```
 
@@ -133,40 +138,72 @@ Response:
 
 ```json
 {
-  "answer": "...agent response..."
+  "answer": "..."
 }
 ```
 
-You can also request full reasoning/tool trace for debugging:
+You can include agent trace output for debugging:
 
 ```json
 {
-  "message": "Compare top 2 candidates for data engineering role",
+  "message": "Compare the sections that define the data model and query execution model.",
   "include_trace": true
 }
 ```
 
-Response example with trace:
+Example traced response:
 
 ```json
 {
-  "answer": "...agent response...",
+  "answer": "...",
   "trace": [
-    {"event": "tool_call", "tool_name": "candidate_retrieval_tool"},
-    {"event": "tool_result", "tool_name": "candidate_retrieval_tool", "is_error": false}
+    {"event": "tool_call", "tool_name": "document_retrieval_tool"},
+    {"event": "tool_result", "tool_name": "document_retrieval_tool", "is_error": false}
   ]
 }
 ```
 
-Health endpoint:
+## Agent Tools
 
-- `GET /health`
+The ReAct agent currently uses these tools:
 
-It returns OpenAI/pgvector readiness plus loaded tool information.
+- `document_retrieval_tool`: corpus-grounded retrieval through pgvector
+- `document_stats_tool`: compact corpus overview and file listing
+- `general_knowledge_tool`: fallback for broader non-corpus questions
+- `ArxivToolSpec`: optional pre-built LlamaIndex integration, if available
 
-The ReAct agent can use:
+## Recommended Source Documents
 
-- `candidate_retrieval_tool` (pgvector retrieval over CV data)
-- `candidate_stats_tool` (dataset-level candidate statistics)
-- `general_knowledge_tool` (broader non-CV conversation)
-- `ArxivToolSpec` (pre-built LlamaIndex integration tool)
+For a strong RAG exercise, choose a source that is specific, long, and structured enough that direct prompting is unreliable without retrieval.
+
+Good document categories:
+
+1. Internal engineering standards, architecture handbooks, or operational runbooks.
+2. Niche vendor specifications or integration manuals with limited public circulation.
+3. Long academic monographs, dissertations, or specialized technical manuals.
+4. Regulatory implementation guides with appendices and procedural detail.
+5. Internal platform documentation exports with SOPs, troubleshooting, and API notes.
+
+Selection criteria:
+
+1. The source should be large enough to require retrieval.
+2. The facts and terminology should not be broadly memorized by common LLMs.
+3. The material should have chapters, sections, appendices, or similarly stable anchors.
+4. You should have clear permission to use the material.
+
+## Current Limitations
+
+- All PDFs are loaded at application startup.
+- The app builds an in-memory global index every launch.
+- Document summaries are cached only in process memory.
+- The global in-memory `query_engine` is created but not directly exposed through a dedicated endpoint.
+- There is no separate offline ingestion pipeline yet.
+- There are no explicit citations by page or section in the UI summary view.
+
+## Development Notes
+
+- If pgvector is not configured, the app still starts, but retrieval will be degraded.
+- The health endpoint reports `degraded` when pgvector retrieval is unavailable.
+- The architecture reference for this project is in `doc/ARCHITECTURE.md`.
+- The operational runbook for setup, ingestion, and validation is in `doc/OPERATIONS.md`.
+- The document selection and corpus-prep checklist is in `doc/INGESTION-CHECKLIST.md`.

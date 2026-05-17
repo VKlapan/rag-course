@@ -3,11 +3,11 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>CV Candidates</title>
+    <title>Document RAG Library</title>
     <style>
         body { font-family: Arial, sans-serif; max-width: 900px; margin: 40px auto; padding: 0 20px; background: #f5f5f5; }
         h1 { color: #333; border-bottom: 2px solid #4CAF50; padding-bottom: 10px; }
-        .candidates-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 16px; margin-top: 20px; }
+        .documents-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 16px; margin-top: 20px; }
         .card { background: white; border-radius: 8px; padding: 20px; box-shadow: 0 2px 6px rgba(0,0,0,0.1); text-decoration: none; color: inherit; display: block; transition: transform 0.2s, box-shadow 0.2s; }
         .card:hover { transform: translateY(-3px); box-shadow: 0 6px 16px rgba(0,0,0,0.15); }
         .card-number { font-size: 12px; color: #999; margin-bottom: 6px; }
@@ -25,24 +25,24 @@
     </style>
 </head>
 <body>
-    <h1>CV Candidates</h1>
+    <h1>Document RAG Library</h1>
     <div class="agent-box">
         <h2>Ask ReAct Agent</h2>
-        <div class="agent-hint">Ask about candidates, comparisons, or general questions.</div>
-        <textarea id="agent-input" class="agent-input" placeholder="Example: Which candidate fits a Python backend role with NLP experience?"></textarea>
+        <div class="agent-hint">Ask about concepts, sections, comparisons, or general questions.</div>
+        <textarea id="agent-input" class="agent-input" placeholder="Example: Summarize the sections that define the storage model and list the main constraints."></textarea>
         <div class="agent-actions">
             <button id="agent-send" class="agent-btn">Send</button>
             <span id="agent-status" class="agent-hint"></span>
         </div>
         <div id="agent-result" class="agent-result" style="display:none;"></div>
     </div>
-    <p class="count">Total candidates: <strong>{{ candidates|length }}</strong></p>
-    <div class="candidates-grid">
-        {% for candidate in candidates %}
-        <a class="card" href="/candidate/{{ candidate.id }}">
-            <div class="card-number">#{{ candidate.id + 1 }}</div>
-            <div class="card-name">{{ candidate.name }}</div>
-            <div class="card-arrow">View profile →</div>
+    <p class="count">Total documents: <strong>{{ documents|length }}</strong></p>
+    <div class="documents-grid">
+        {% for document in documents %}
+        <a class="card" href="/document/{{ document.id }}">
+            <div class="card-number">#{{ document.id + 1 }}</div>
+            <div class="card-name">{{ document.name }}</div>
+            <div class="card-arrow">Open summary →</div>
         </a>
         {% endfor %}
     </div>

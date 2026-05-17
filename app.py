@@ -54,13 +54,13 @@ for doc in all_docs:
     source = doc.metadata.get("file_name", "unknown")
     docs_by_file[source].append(doc)
 
-# Список кандидатів (ім'я файлу без розширення)
-candidates = [
+# Список документів (ім'я файлу без розширення)
+documents = [
     {"id": i, "filename": fname, "name": Path(fname).stem}
     for i, fname in enumerate(sorted(docs_by_file.keys()))
 ]
 
-print(f"Знайдено {len(candidates)} кандидатів")
+print(f"Знайдено {len(documents)} документів")
 
 # Індекс будується один раз для всіх документів (для пошуку)
 index = VectorStoreIndex.from_documents(all_docs, show_progress=True)
@@ -97,7 +97,7 @@ def _build_pgvector_query_engine():
             database=os.getenv("PGVECTOR_DATABASE"),
             user=os.getenv("PGVECTOR_USER"),
             password=os.getenv("PGVECTOR_PASSWORD"),
-            table_name=os.getenv("PGVECTOR_TABLE", "candidate_embeddings"),
+            table_name=os.getenv("PGVECTOR_TABLE", "document_embeddings"),
             embed_dim=EMBED_DIM,
             hnsw_kwargs={
                 "hnsw_m": 16,
@@ -125,43 +125,44 @@ pg_query_engine = _build_pgvector_query_engine()
 _summary_cache = {}
 
 
-def get_candidate_summary(candidate_id: int) -> dict:
-    if candidate_id in _summary_cache:
-        return _summary_cache[candidate_id]
+def get_document_summary(document_id: int) -> dict:
+    if document_id in _summary_cache:
+        return _summary_cache[document_id]
 
-    candidate = next((c for c in candidates if c["id"] == candidate_id), None)
-    if not candidate:
+    document = next((doc for doc in documents if doc["id"] == document_id), None)
+    if not document:
         return {}
 
-    filename = candidate["filename"]
+    filename = document["filename"]
     docs = docs_by_file[filename]
-    cv_text = "\n\n".join(d.text for d in docs)
+    document_text = "\n\n".join(d.text for d in docs)
 
-    # Будуємо окремий індекс тільки для цього CV
-    candidate_index = VectorStoreIndex.from_documents(docs)
-    candidate_qe = candidate_index.as_query_engine()
+    # Будуємо окремий індекс тільки для цього документа
+    document_index = VectorStoreIndex.from_documents(docs)
+    document_qe = document_index.as_query_engine()
 
-    summary = candidate_qe.query(
-        "Generate a professional summary of this candidate including: "
-        "1) Full name if available, 2) Current profession/job title, "
-        "3) Total years of experience, 4) Top 5 strongest skills, "
-        "5) Key professional highlights and achievements. "
-        "Be specific and concise."
+    summary = document_qe.query(
+        "Generate a concise study-oriented summary of this document including: "
+        "1) the main topic or subject, 2) the intended audience if it is inferable, "
+        "3) the most important concepts or sections, 4) notable technical terms, "
+        "and 5) the main practical takeaways. Be specific and concise."
     )
 
     result = {
-        "id": candidate_id,
-        "name": candidate["name"],
+        "id": document_id,
+        "name": document["name"],
         "filename": filename,
         "summary": str(summary),
-        "cv_text": cv_text[:3000] + "..." if len(cv_text) > 3000 else cv_text,
+        "document_text": (
+            document_text[:3000] + "..." if len(document_text) > 3000 else document_text
+        ),
     }
-    _summary_cache[candidate_id] = result
+    _summary_cache[document_id] = result
     return result
 
 
-def candidate_retrieval_tool(user_query: str) -> str:
-    """Retrieve concise candidate information from pgvector index by query."""
+def document_retrieval_tool(user_query: str) -> str:
+    """Retrieve concise document-grounded information from pgvector index by query."""
     if pg_query_engine is None:
         return (
             "PGVector retrieval is unavailable. Configure PGVECTOR_* environment variables "
@@ -169,8 +170,8 @@ def candidate_retrieval_tool(user_query: str) -> str:
         )
 
     prompt = (
-        "Find the most relevant candidate details for this question. "
-        "Answer concisely in 5-8 bullet points, include names and facts only from context. "
+        "Find the most relevant document passages for this question. "
+        "Answer concisely in 5-8 bullet points and include only facts supported by context. "
         f"Question: {user_query}"
     )
     response = pg_query_engine.query(prompt)
@@ -184,19 +185,19 @@ def candidate_retrieval_tool(user_query: str) -> str:
     return f"{str(response).strip()}\n\nSources: {sources}"
 
 
-def candidate_stats_tool() -> str:
-    """Return compact statistics about currently indexed candidates."""
-    names = [c["name"] for c in candidates]
+def document_stats_tool() -> str:
+    """Return compact statistics about currently indexed documents."""
+    names = [doc["name"] for doc in documents]
     top_names = ", ".join(names[:10]) if names else "none"
     return (
-        f"Indexed candidates: {len(candidates)}. "
-        f"Available profiles: {top_names}. "
-        "Use candidate_retrieval_tool for detailed facts from CV content."
+        f"Indexed documents: {len(documents)}. "
+        f"Available files: {top_names}. "
+        "Use document_retrieval_tool for detailed facts grounded in the corpus."
     )
 
 
 def general_knowledge_tool(question: str) -> str:
-    """Answer non-CV questions using the base LLM."""
+    """Answer non-corpus questions using the base LLM."""
     response = Settings.llm.complete(
         "Answer this question briefly and clearly in 3-6 sentences: "
         f"{question}"
@@ -207,23 +208,23 @@ def general_knowledge_tool(question: str) -> str:
 def build_react_agent() -> ReActAgent:
     tool_list = [
         FunctionTool.from_defaults(
-            fn=candidate_retrieval_tool,
-            name="candidate_retrieval_tool",
+            fn=document_retrieval_tool,
+            name="document_retrieval_tool",
             description=(
-                "Use for questions about candidates, skills, experience, matching, "
-                "and evidence from CVs. Powered by pgvector retrieval."
+                "Use for questions about the indexed documents, concepts, passages, "
+                "or evidence from source files. Powered by pgvector retrieval."
             ),
         ),
         FunctionTool.from_defaults(
-            fn=candidate_stats_tool,
-            name="candidate_stats_tool",
-            description="Use to get current dataset stats and candidate list.",
+            fn=document_stats_tool,
+            name="document_stats_tool",
+            description="Use to get current corpus stats and document list.",
         ),
         FunctionTool.from_defaults(
             fn=general_knowledge_tool,
             name="general_knowledge_tool",
             description=(
-                "Use for general questions unrelated to CV documents or when broader context is needed."
+                "Use for general questions unrelated to the indexed documents or when broader context is needed."
             ),
         ),
     ]
@@ -237,14 +238,14 @@ def build_react_agent() -> ReActAgent:
         print(f"Arxiv pre-built tool is unavailable: {exc}")
 
     return ReActAgent(
-        name="resume_react_agent",
+        name="document_react_agent",
         llm=Settings.llm,
         tools=tool_list,
         streaming=False,
         system_prompt=(
-            "You are a hiring assistant agent. Prefer candidate_retrieval_tool for CV-based facts, "
-            "candidate_stats_tool for corpus overview, and general_knowledge_tool for broader conversation. "
-            "Cite concrete facts and avoid inventing candidate details."
+            "You are a document research assistant. Prefer document_retrieval_tool for corpus-grounded facts, "
+            "document_stats_tool for corpus overview, and general_knowledge_tool for broader conversation. "
+            "Cite concrete facts and avoid inventing document details."
         ),
     )
 
@@ -329,16 +330,16 @@ def run_react_query(user_query: str) -> tuple[str, list[dict[str, Any]]]:
 
 @app.route("/")
 def index_page():
-    return render_template("index.html", candidates=candidates)
+    return render_template("index.html", documents=documents)
 
 
-@app.route("/candidate/<int:candidate_id>")
-def candidate_detail(candidate_id: int):
-    candidate = next((c for c in candidates if c["id"] == candidate_id), None)
-    if not candidate:
+@app.route("/document/<int:document_id>")
+def document_detail(document_id: int):
+    document = next((doc for doc in documents if doc["id"] == document_id), None)
+    if not document:
         abort(404)
-    data = get_candidate_summary(candidate_id)
-    return render_template("candidate.html", candidate=data)
+    data = get_document_summary(document_id)
+    return render_template("document.html", document=data)
 
 
 @app.route("/health", methods=["GET"])
@@ -357,11 +358,11 @@ def health():
         "status": "ok" if pg_query_engine is not None else "degraded",
         "openai_configured": bool(os.getenv("OPENAI_API_KEY")),
         "documents_loaded": len(all_docs),
-        "candidates": len(candidates),
+        "documents": len(documents),
         "pgvector": {
             "configured": pgvector_configured,
             "ready": pg_query_engine is not None,
-            "table": os.getenv("PGVECTOR_TABLE", "candidate_embeddings"),
+            "table": os.getenv("PGVECTOR_TABLE", "document_embeddings"),
         },
         "agent": {
             "name": react_agent.name,
